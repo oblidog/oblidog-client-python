@@ -6,6 +6,8 @@ import uuid
 from collections.abc import Callable
 from typing import Any, Self
 
+import httpx
+
 from .exceptions import OblidogApiError, OblidogConflictError, OblidogValidationError
 from .generated import errors
 from .generated.api.integration import (
@@ -65,6 +67,9 @@ from .generated.api.integration import (
 from .generated.client import AuthenticatedClient
 from .generated.models.category_data_record_public import CategoryDataRecordPublic
 from .generated.models.category_data_records_public import CategoryDataRecordsPublic
+from .generated.models.category_data_schema_proposal_public import (
+    CategoryDataSchemaProposalPublic,
+)
 from .generated.models.category_data_schema_public import CategoryDataSchemaPublic
 from .generated.models.integration_category_data_record_create import (
     IntegrationCategoryDataRecordCreate,
@@ -100,7 +105,11 @@ from .period import ObligationPeriod
 logger = logging.getLogger(__name__)
 
 
-def _request(operation: Callable[..., Response[Any]], *args: Any, **kwargs: Any) -> Any:
+def _request(
+    operation: Callable[..., Response[Any]],
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
     """Translate detailed endpoint responses into public results or SDK errors."""
     try:
         response = operation(*args, **kwargs)
@@ -111,16 +120,32 @@ def _request(operation: Callable[..., Response[Any]], *args: Any, **kwargs: Any)
             raise OblidogConflictError(
                 response.parsed.detail.code, content=response.content
             )
-        if response.status_code == 422:
-            raise OblidogValidationError(
-                response.content.decode(errors="replace"),
-                status_code=response.status_code,
-                content=response.content,
-            )
-        raise OblidogApiError(response.status_code, response.content)
+        raise _api_error(response.status_code, response.content)
     if response.parsed is None:
         raise OblidogApiError(response.status_code, response.content)
     return response.parsed
+
+
+def _api_error(
+    status_code: int, content: bytes
+) -> OblidogApiError | OblidogValidationError:
+    if status_code == 422:
+        return OblidogValidationError(
+            content.decode(errors="replace"), status_code=status_code, content=content
+        )
+    return OblidogApiError(status_code, content)
+
+
+def _decode_schema_response[Model](
+    response: httpx.Response, decode: Callable[[dict[str, Any]], Model]
+) -> Model:
+    try:
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise TypeError("Expected a JSON object")
+        return decode(payload)
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise OblidogApiError(response.status_code, response.content) from exc
 
 
 def _period_path(period: ObligationPeriod) -> str:
@@ -314,6 +339,62 @@ class CategoryDataClient:
     def schema(self) -> CategoryDataSchemaPublic:
         """Return the active schema used to validate category observations."""
         return _request(schema_category_data_api.sync_detailed, client=self._client)
+
+    def ensure_schema(self, definition: dict[str, Any]) -> CategoryDataSchemaPublic:
+        """Register the initial schema or return the matching active version.
+
+        Args:
+            definition: JSON Schema for the category observations.
+
+        Raises:
+            OblidogApiError: If a different schema is active. The error has
+                ``code == "category_schema_conflict"`` and
+                ``params["active_schema_version"]``.
+            OblidogValidationError: If the API rejects the definition.
+        """
+        response = self._put_schema("schema", {"schema": definition}, (200, 201))
+        return _decode_schema_response(response, CategoryDataSchemaPublic.from_dict)
+
+    def propose_schema(
+        self, definition: dict[str, Any], *, expected_active_version: int
+    ) -> CategoryDataSchemaProposalPublic | None:
+        """Submit a schema update for approval by a ledger editor.
+
+        Args:
+            definition: Proposed JSON Schema for the category observations.
+            expected_active_version: Version read from :meth:`schema`.
+
+        Returns:
+            The pending proposal, or ``None`` if submitting the active
+            definition withdrew this integration's pending proposal.
+
+        Raises:
+            OblidogApiError: If the active version changed, the category has
+                no active schema, or the definition is already active with
+                no pending proposal from this integration.
+            OblidogValidationError: If the API rejects the definition.
+        """
+        response = self._put_schema(
+            "schema-proposal",
+            {"schema": definition, "expected_active_version": expected_active_version},
+            (200, 204),
+        )
+        if response.status_code == 204:
+            return None
+        return _decode_schema_response(
+            response, CategoryDataSchemaProposalPublic.from_dict
+        )
+
+    def _put_schema(
+        self, endpoint: str, payload: dict[str, Any], success_statuses: tuple[int, ...]
+    ) -> httpx.Response:
+        # Keep HTTP errors intact even when a proxy or newer server owns the body.
+        response = self._client.get_httpx_client().put(
+            f"/api/v1/integration/category/{endpoint}", json=payload
+        )
+        if response.status_code not in success_statuses:
+            raise _api_error(response.status_code, response.content)
+        return response
 
     def list(
         self,

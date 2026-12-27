@@ -15,6 +15,9 @@ from .exceptions import (
 )
 from .generated.models.category_data_record_public import CategoryDataRecordPublic
 from .generated.models.category_data_records_public import CategoryDataRecordsPublic
+from .generated.models.category_data_schema_proposal_public import (
+    CategoryDataSchemaProposalPublic,
+)
 from .generated.models.category_data_schema_public import CategoryDataSchemaPublic
 from .generated.models.integration_conflict_code import IntegrationConflictCode
 from .generated.models.integration_context_category_public import (
@@ -46,6 +49,7 @@ __all__ = [
     "CategoryDataClient",
     "CategoryDataRecordPublic",
     "CategoryDataRecordsPublic",
+    "CategoryDataSchemaProposalPublic",
     "CategoryDataSchemaPublic",
     "IntegrationConflictCode",
     "IntegrationContextCategoryPublic",

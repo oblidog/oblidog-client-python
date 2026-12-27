@@ -1,9 +1,88 @@
 # Store and read category observations
 
 Keep timestamped provider measurements, such as meter readings, separately from
-invoice amounts. A category must already have an active data schema configured
-in Ledger. This example expects a schema accepting a numeric
-`meter_reading_kwh` property; adapt the payload to your category's schema.
+invoice amounts. Observations must match the category's active JSON Schema.
+
+## Register the initial schema
+
+Schema registration and proposals require Oblidog Ledger v0.27.0 or later.
+[Configure the connection](configuration.md) before running this setup once
+for the category. Use the same definition when repeating setup.
+
+```python
+import os
+
+from oblidog_client import OblidogApiError, OblidogClient
+
+definition = {
+    "type": "object",
+    "properties": {"meter_reading_kwh": {"type": "number"}},
+    "required": ["meter_reading_kwh"],
+    "additionalProperties": False,
+}
+
+with OblidogClient(
+    base_url=os.environ["OBLIDOG_BASE_URL"],
+    api_key=os.environ["OBLIDOG_API_KEY"],
+) as client:
+    try:
+        schema = client.category_data.ensure_schema(definition)
+    except OblidogApiError as error:
+        if error.code != "category_schema_conflict":
+            raise
+        version = error.params.get("active_schema_version", "unknown")
+        raise SystemExit(
+            f"Active schema v{version} differs. Review it in Ledger's Custom fields."
+        ) from None
+
+    print(f"Active schema version {schema.version}")
+```
+
+The same method returns the active schema when the definitions match. If it
+reports a conflict, compare the definitions before proposing an update.
+
+## Propose a schema update
+
+Use the active version you read when you submit a new definition. This example
+can be called with the connected client and the proposed JSON Schema.
+
+```python
+from oblidog_client import OblidogClient
+
+
+def submit_schema_update(client: OblidogClient, definition: dict) -> None:
+    active = client.category_data.schema()
+    proposal = client.category_data.propose_schema(
+        definition,
+        expected_active_version=active.version,
+    )
+    if proposal is None:
+        print("Pending proposal withdrawn")
+    else:
+        print(f"Proposal {proposal.id} is pending review against v{proposal.base_version}")
+```
+
+A ledger owner or editor can review and activate a proposal in **Categories →
+⋯ → Manage custom fields**. For incompatible updates, pause the old runner
+before activation, verify the new active schema with `schema()`, and then start
+the runner that writes the new payload. Existing observations retain their
+original schema versions.
+
+| Result | What to do |
+| --- | --- |
+| `category_schema_conflict` | Read `params["active_schema_version"]` and compare against the current schema before resubmitting. |
+| `category_schema_not_configured` | Register the initial schema with `ensure_schema()`. |
+| `category_schema_already_active` | The submitted definition is active and this integration has no pending proposal to withdraw. |
+| `None` from `propose_schema()` | Sending the active definition withdrew this integration’s pending proposal. |
+
+These codes are available on [`OblidogApiError`](../reference/exceptions.md).
+Invalid schema definitions raise `OblidogValidationError`. For responses from
+a reverse proxy, inspect `status_code` and `content`; `code` can be `None`.
+
+## Write and read observations
+
+This example expects a schema accepting a numeric `meter_reading_kwh` property.
+Adapt the payload to your category's schema.
 
 After [configuring the environment](configuration.md), this complete example
 inspects the schema, stores one observation, reads the latest observation, and
