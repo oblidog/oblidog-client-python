@@ -1,9 +1,28 @@
 # Store and read category observations
 
 Keep timestamped provider measurements, such as meter readings, separately from
-invoice amounts. A category must already have an active data schema configured
-in Ledger. This example expects a schema accepting a numeric
-`meter_reading_kwh` property; adapt the payload to your category's schema.
+invoice amounts. Observations must match the category's active JSON Schema.
+
+## Register or propose a schema
+
+During explicit integration setup, call `client.category_data.ensure_schema(definition)`
+with the JSON Schema from your importer. The call creates the initial version
+or returns the matching active version. A different active definition raises
+`OblidogApiError` with `code == "category_schema_conflict"` and the current
+version in `params["active_schema_version"]`.
+
+For an update, read `client.category_data.schema().version` and pass it as
+`expected_active_version` to `client.category_data.propose_schema(definition, ...)`.
+Review and approve the proposal in Ledger's **Custom fields** before sending
+observations that require the new schema. Submitting the current active
+definition withdraws your integration's pending proposal and returns `None`.
+If that integration has no pending proposal, the API reports
+`category_schema_already_active`.
+
+## Write and read observations
+
+This example expects a schema accepting a numeric `meter_reading_kwh` property.
+Adapt the payload to your category's schema.
 
 After [configuring the environment](configuration.md), this complete example
 inspects the schema, stores one observation, reads the latest observation, and

@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from .generated.models.integration_conflict_code import IntegrationConflictCode
 
@@ -18,11 +19,27 @@ class OblidogConnectionError(OblidogError):
 
 
 class OblidogApiError(OblidogError):
-    """The Oblidog API returned an unexpected response."""
+    """The Oblidog API returned an unexpected response.
+
+    ``code`` and ``params`` expose the structured error metadata when present.
+    ``status_code`` and ``content`` retain the original HTTP response.
+    """
 
     def __init__(self, status_code: int, content: bytes = b"") -> None:
         self.status_code = status_code
         self.content = content
+        self.code: str | None = None
+        self.params: dict[str, Any] = {}
+        if content:
+            try:
+                payload = json.loads(content)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                payload = None
+            if isinstance(payload, dict):
+                if isinstance(code := payload.get("code"), str):
+                    self.code = code
+                if isinstance(params := payload.get("params"), dict):
+                    self.params = params
         detail = content.decode(errors="replace") if content else ""
         message = f"Oblidog API returned HTTP {status_code}"
         if detail:
@@ -54,7 +71,7 @@ class OblidogConflictError(OblidogApiError):
     def __init__(
         self, code: IntegrationConflictCode, *, content: bytes | None = None
     ) -> None:
-        self.code = code
         if content is None:
             content = json.dumps({"detail": {"code": code.value}}).encode()
         super().__init__(409, content)
+        self.code = code

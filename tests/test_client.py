@@ -311,6 +311,116 @@ def test_category_data_schema_and_list_send_expected_requests() -> None:
     }
 
 
+def test_ensure_category_schema_registers_and_returns_matching_version() -> None:
+    definition = {
+        "type": "object",
+        "properties": {"meter_reading_kwh": {"type": "number"}},
+    }
+    statuses = iter([201, 200])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert_auth(request)
+        assert request.method == "PUT"
+        assert request.url.path == "/api/v1/integration/category/schema"
+        assert json.loads(request.content) == {"schema": definition}
+        return httpx.Response(
+            next(statuses),
+            json={
+                "version": 1,
+                "is_active": True,
+                "schema": definition,
+                "created_at": CATEGORY_RECORD["created_at"],
+            },
+        )
+
+    with make_client(httpx.MockTransport(handler)) as client:
+        created = client.category_data.ensure_schema(definition)
+        existing = client.category_data.ensure_schema(definition)
+
+    assert created == existing
+    assert created.version == 1
+    assert created.schema.to_dict() == definition
+
+
+@pytest.mark.parametrize("operation", ["ensure", "propose"])
+def test_category_schema_conflict_exposes_code_and_active_version(
+    operation: str,
+) -> None:
+    payload = {
+        "code": "category_schema_conflict",
+        "detail": "A different schema is active",
+        "params": {"active_schema_version": 2},
+    }
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(409, json=payload)
+
+    with (
+        make_client(httpx.MockTransport(handler)) as client,
+        pytest.raises(OblidogApiError) as exc_info,
+    ):
+        if operation == "ensure":
+            client.category_data.ensure_schema({"type": "object"})
+        else:
+            client.category_data.propose_schema(
+                {"type": "object"}, expected_active_version=1
+            )
+
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.code == "category_schema_conflict"
+    assert exc_info.value.params["active_schema_version"] == 2
+    assert json.loads(exc_info.value.content) == payload
+    assert calls == 1
+
+
+def test_propose_category_schema_returns_proposal_or_none_on_withdrawal() -> None:
+    definition = {"type": "object", "required": ["meter_reading_kwh"]}
+    proposal_id = "66666666-6666-4666-8666-666666666666"
+    responses = iter(
+        [
+            httpx.Response(
+                200,
+                json={
+                    "id": proposal_id,
+                    "base_version": 1,
+                    "proposed_schema": definition,
+                    "submitted_at": CATEGORY_RECORD["created_at"],
+                    "integration_name": "utility-import",
+                },
+            ),
+            httpx.Response(204),
+        ]
+    )
+    definitions = iter([definition, {"type": "object"}])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert_auth(request)
+        assert request.method == "PUT"
+        assert request.url.path == "/api/v1/integration/category/schema-proposal"
+        assert json.loads(request.content) == {
+            "schema": next(definitions),
+            "expected_active_version": 1,
+        }
+        return next(responses)
+
+    with make_client(httpx.MockTransport(handler)) as client:
+        proposal = client.category_data.propose_schema(
+            definition, expected_active_version=1
+        )
+        withdrawn = client.category_data.propose_schema(
+            {"type": "object"}, expected_active_version=1
+        )
+
+    assert proposal is not None
+    assert str(proposal.id) == proposal_id
+    assert proposal.base_version == 1
+    assert proposal.proposed_schema.to_dict() == definition
+    assert withdrawn is None
+
+
 def test_category_data_create_wraps_dict_and_preserves_explicit_none() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"

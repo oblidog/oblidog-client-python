@@ -7,3 +7,5 @@
 ::: oblidog_client.CategoryDataRecordsPublic
 
 ::: oblidog_client.CategoryDataSchemaPublic
+
+::: oblidog_client.CategoryDataSchemaProposalPublic

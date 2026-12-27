@@ -18,6 +18,9 @@ from .generated.api.integration import (
     integration_create_integration_category_data_record as create_category_data_api,
 )
 from .generated.api.integration import (
+    integration_ensure_integration_category_data_schema as ensure_schema_api,
+)
+from .generated.api.integration import (
     integration_finish_integration_run as finish_run_api,
 )
 from .generated.api.integration import (
@@ -28,6 +31,9 @@ from .generated.api.integration import (
 )
 from .generated.api.integration import (
     integration_mark_integration_obligation_ready as mark_ready_api,
+)
+from .generated.api.integration import (
+    integration_propose_integration_category_data_schema as propose_schema_api,
 )
 from .generated.api.integration import (
     integration_read_integration_category_data_records as list_category_data_api,
@@ -65,6 +71,13 @@ from .generated.api.integration import (
 from .generated.client import AuthenticatedClient
 from .generated.models.category_data_record_public import CategoryDataRecordPublic
 from .generated.models.category_data_records_public import CategoryDataRecordsPublic
+from .generated.models.category_data_schema_create import CategoryDataSchemaCreate
+from .generated.models.category_data_schema_proposal_create import (
+    CategoryDataSchemaProposalCreate,
+)
+from .generated.models.category_data_schema_proposal_public import (
+    CategoryDataSchemaProposalPublic,
+)
 from .generated.models.category_data_schema_public import CategoryDataSchemaPublic
 from .generated.models.integration_category_data_record_create import (
     IntegrationCategoryDataRecordCreate,
@@ -100,7 +113,12 @@ from .period import ObligationPeriod
 logger = logging.getLogger(__name__)
 
 
-def _request(operation: Callable[..., Response[Any]], *args: Any, **kwargs: Any) -> Any:
+def _request(
+    operation: Callable[..., Response[Any]],
+    *args: Any,
+    allow_no_content: bool = False,
+    **kwargs: Any,
+) -> Any:
     """Translate detailed endpoint responses into public results or SDK errors."""
     try:
         response = operation(*args, **kwargs)
@@ -118,6 +136,8 @@ def _request(operation: Callable[..., Response[Any]], *args: Any, **kwargs: Any)
                 content=response.content,
             )
         raise OblidogApiError(response.status_code, response.content)
+    if allow_no_content and response.status_code == 204:
+        return None
     if response.parsed is None:
         raise OblidogApiError(response.status_code, response.content)
     return response.parsed
@@ -314,6 +334,50 @@ class CategoryDataClient:
     def schema(self) -> CategoryDataSchemaPublic:
         """Return the active schema used to validate category observations."""
         return _request(schema_category_data_api.sync_detailed, client=self._client)
+
+    def ensure_schema(self, definition: dict[str, Any]) -> CategoryDataSchemaPublic:
+        """Register the initial schema or return the matching active version.
+
+        Args:
+            definition: JSON Schema for the category observations.
+
+        Raises:
+            OblidogApiError: If a different schema is active. The error has
+                ``code == "category_schema_conflict"`` and
+                ``params["active_schema_version"]``.
+            OblidogValidationError: If the API rejects the definition.
+        """
+        body = CategoryDataSchemaCreate.from_dict({"schema": definition})
+        return _request(ensure_schema_api.sync_detailed, client=self._client, body=body)
+
+    def propose_schema(
+        self, definition: dict[str, Any], *, expected_active_version: int
+    ) -> CategoryDataSchemaProposalPublic | None:
+        """Submit a schema update for approval by a ledger editor.
+
+        Args:
+            definition: Proposed JSON Schema for the category observations.
+            expected_active_version: Version read from :meth:`schema`.
+
+        Returns:
+            The pending proposal, or ``None`` if submitting the active
+            definition withdrew this integration's pending proposal.
+
+        Raises:
+            OblidogApiError: If the active version changed, the category has
+                no active schema, or the definition is already active with
+                no pending proposal from this integration.
+            OblidogValidationError: If the API rejects the definition.
+        """
+        body = CategoryDataSchemaProposalCreate.from_dict(
+            {"schema": definition, "expected_active_version": expected_active_version}
+        )
+        return _request(
+            propose_schema_api.sync_detailed,
+            client=self._client,
+            body=body,
+            allow_no_content=True,
+        )
 
     def list(
         self,

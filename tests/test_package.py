@@ -16,6 +16,7 @@ EXPECTED_PUBLIC_API = {
     "CategoryDataClient",
     "CategoryDataRecordPublic",
     "CategoryDataRecordsPublic",
+    "CategoryDataSchemaProposalPublic",
     "CategoryDataSchemaPublic",
     "IntegrationContextCategoryPublic",
     "IntegrationContextIntegrationPublic",
