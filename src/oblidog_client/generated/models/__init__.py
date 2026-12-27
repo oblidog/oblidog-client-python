@@ -6,6 +6,16 @@ from .api_error_response_params import ApiErrorResponseParams
 from .category_data_record_public import CategoryDataRecordPublic
 from .category_data_record_public_data import CategoryDataRecordPublicData
 from .category_data_records_public import CategoryDataRecordsPublic
+from .category_data_schema_create import CategoryDataSchemaCreate
+from .category_data_schema_create_definition import CategoryDataSchemaCreateDefinition
+from .category_data_schema_proposal_create import CategoryDataSchemaProposalCreate
+from .category_data_schema_proposal_create_schema import (
+    CategoryDataSchemaProposalCreateSchema,
+)
+from .category_data_schema_proposal_public import CategoryDataSchemaProposalPublic
+from .category_data_schema_proposal_public_proposed_schema import (
+    CategoryDataSchemaProposalPublicProposedSchema,
+)
 from .category_data_schema_public import CategoryDataSchemaPublic
 from .category_data_schema_public_schema import CategoryDataSchemaPublicSchema
 from .counterparty_summary_public import CounterpartySummaryPublic
@@ -60,6 +70,12 @@ __all__ = (
     "CategoryDataRecordPublic",
     "CategoryDataRecordPublicData",
     "CategoryDataRecordsPublic",
+    "CategoryDataSchemaCreate",
+    "CategoryDataSchemaCreateDefinition",
+    "CategoryDataSchemaProposalCreate",
+    "CategoryDataSchemaProposalCreateSchema",
+    "CategoryDataSchemaProposalPublic",
+    "CategoryDataSchemaProposalPublicProposedSchema",
     "CategoryDataSchemaPublic",
     "CategoryDataSchemaPublicSchema",
     "CounterpartySummaryPublic",
