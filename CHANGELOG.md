@@ -1,3 +1,9 @@
+## v0.4.0 (2026-12-27)
+
+### Feat
+
+- **category-data**: expose schema registration and proposals (#89)
+
 ## v0.3.0 (2026-11-22)
 
 ### Feat
