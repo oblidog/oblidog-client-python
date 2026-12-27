@@ -3,21 +3,81 @@
 Keep timestamped provider measurements, such as meter readings, separately from
 invoice amounts. Observations must match the category's active JSON Schema.
 
-## Register or propose a schema
+## Register the initial schema
 
-During explicit integration setup, call `client.category_data.ensure_schema(definition)`
-with the JSON Schema from your importer. The call creates the initial version
-or returns the matching active version. A different active definition raises
-`OblidogApiError` with `code == "category_schema_conflict"` and the current
-version in `params["active_schema_version"]`.
+Schema registration and proposals require Oblidog Ledger v0.27.0 or later.
+[Configure the connection](configuration.md) before running this setup once
+for the category. Use the same definition when repeating setup.
 
-For an update, read `client.category_data.schema().version` and pass it as
-`expected_active_version` to `client.category_data.propose_schema(definition, ...)`.
-Review and approve the proposal in Ledger's **Custom fields** before sending
-observations that require the new schema. Submitting the current active
-definition withdraws your integration's pending proposal and returns `None`.
-If that integration has no pending proposal, the API reports
-`category_schema_already_active`.
+```python
+import os
+
+from oblidog_client import OblidogApiError, OblidogClient
+
+definition = {
+    "type": "object",
+    "properties": {"meter_reading_kwh": {"type": "number"}},
+    "required": ["meter_reading_kwh"],
+    "additionalProperties": False,
+}
+
+with OblidogClient(
+    base_url=os.environ["OBLIDOG_BASE_URL"],
+    api_key=os.environ["OBLIDOG_API_KEY"],
+) as client:
+    try:
+        schema = client.category_data.ensure_schema(definition)
+    except OblidogApiError as error:
+        if error.code != "category_schema_conflict":
+            raise
+        version = error.params.get("active_schema_version", "unknown")
+        raise SystemExit(
+            f"Active schema v{version} differs. Review it in Ledger's Custom fields."
+        ) from None
+
+    print(f"Active schema version {schema.version}")
+```
+
+The same method returns the active schema when the definitions match. If it
+reports a conflict, compare the definitions before proposing an update.
+
+## Propose a schema update
+
+Use the active version you read when you submit a new definition. This example
+can be called with the connected client and the proposed JSON Schema.
+
+```python
+from oblidog_client import OblidogClient
+
+
+def submit_schema_update(client: OblidogClient, definition: dict) -> None:
+    active = client.category_data.schema()
+    proposal = client.category_data.propose_schema(
+        definition,
+        expected_active_version=active.version,
+    )
+    if proposal is None:
+        print("Pending proposal withdrawn")
+    else:
+        print(f"Proposal {proposal.id} is pending review against v{proposal.base_version}")
+```
+
+A ledger owner or editor can review and activate a proposal in **Categories →
+⋯ → Manage custom fields**. For incompatible updates, pause the old runner
+before activation, verify the new active schema with `schema()`, and then start
+the runner that writes the new payload. Existing observations retain their
+original schema versions.
+
+| Result | What to do |
+| --- | --- |
+| `category_schema_conflict` | Read `params["active_schema_version"]` and compare against the current schema before resubmitting. |
+| `category_schema_not_configured` | Register the initial schema with `ensure_schema()`. |
+| `category_schema_already_active` | The submitted definition is active and this integration has no pending proposal to withdraw. |
+| `None` from `propose_schema()` | Sending the active definition withdrew this integration’s pending proposal. |
+
+These codes are available on [`OblidogApiError`](../reference/exceptions.md).
+Invalid schema definitions raise `OblidogValidationError`. For responses from
+a reverse proxy, inspect `status_code` and `content`; `code` can be `None`.
 
 ## Write and read observations
 
