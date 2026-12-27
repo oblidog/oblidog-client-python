@@ -13,8 +13,10 @@ complete response bytes in `content`. `OblidogApiError` also exposes the top-lev
 `code` and `params` when present. For schema conflicts, read
 `params["active_schema_version"]`. `OblidogConflictError.code` keeps the typed
 reason from `detail.code`.
-Undocumented statuses also raise `OblidogApiError` with the generated exception
-retained as the cause.
+Undocumented statuses also raise `OblidogApiError`. When the generated client
+raises an exception for an undocumented status, that exception is retained as
+the cause. Schema writes preserve the status and bytes of non-JSON responses
+and errors with codes introduced by newer Ledger versions.
 
 ::: oblidog_client.OblidogError
 

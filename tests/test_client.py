@@ -376,6 +376,69 @@ def test_category_schema_conflict_exposes_code_and_active_version(
     assert calls == 1
 
 
+@pytest.mark.parametrize("operation", ["ensure", "propose"])
+@pytest.mark.parametrize(
+    ("status", "content", "code", "params"),
+    [
+        (404, b"<html>Not Found</html>", None, {}),
+        (
+            409,
+            b'{"code":"new_server_error","detail":"Conflict","params":{"version":3}}',
+            "new_server_error",
+            {"version": 3},
+        ),
+    ],
+)
+def test_category_schema_write_preserves_unrecognized_error_responses(
+    operation: str,
+    status: int,
+    content: bytes,
+    code: str | None,
+    params: dict[str, int],
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        assert_auth(request)
+        return httpx.Response(status, content=content)
+
+    with (
+        make_client(httpx.MockTransport(handler)) as client,
+        pytest.raises(OblidogApiError) as exc_info,
+    ):
+        if operation == "ensure":
+            client.category_data.ensure_schema({"type": "object"})
+        else:
+            client.category_data.propose_schema(
+                {"type": "object"}, expected_active_version=1
+            )
+
+    assert exc_info.value.status_code == status
+    assert exc_info.value.content == content
+    assert exc_info.value.code == code
+    assert exc_info.value.params == params
+    assert calls == 1
+
+
+def test_ensure_category_schema_preserves_malformed_success_response() -> None:
+    content = b'{"version":1}'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(201, content=content)
+
+    with (
+        make_client(httpx.MockTransport(handler)) as client,
+        pytest.raises(OblidogApiError) as exc_info,
+    ):
+        client.category_data.ensure_schema({"type": "object"})
+
+    assert exc_info.value.status_code == 201
+    assert exc_info.value.content == content
+    assert isinstance(exc_info.value.__cause__, KeyError)
+
+
 def test_propose_category_schema_returns_proposal_or_none_on_withdrawal() -> None:
     definition = {"type": "object", "required": ["meter_reading_kwh"]}
     proposal_id = "66666666-6666-4666-8666-666666666666"
