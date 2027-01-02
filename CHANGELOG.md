@@ -1,3 +1,9 @@
+## v0.4.1 (2027-01-02)
+
+### Fix
+
+- **category-data**: accept schema proposals from Ledger v0.27.0 without an integration ID and expose the submitting integration ID when provided by Ledger v0.28.x (#92).
+
 ## v0.4.0 (2026-12-27)
 
 ### Feat
