@@ -23,6 +23,7 @@ class CategoryDataSchemaProposalPublic:
     Attributes:
         base_version (int):
         id (UUID):
+        integration_id (UUID):
         integration_name (str):
         proposed_schema (CategoryDataSchemaProposalPublicProposedSchema):
         submitted_at (datetime.datetime):
@@ -30,6 +31,7 @@ class CategoryDataSchemaProposalPublic:
 
     base_version: int
     id: UUID
+    integration_id: UUID
     integration_name: str
     proposed_schema: CategoryDataSchemaProposalPublicProposedSchema
     submitted_at: datetime.datetime
@@ -39,6 +41,8 @@ class CategoryDataSchemaProposalPublic:
         base_version = self.base_version
 
         id = str(self.id)
+
+        integration_id = str(self.integration_id)
 
         integration_name = self.integration_name
 
@@ -52,6 +56,7 @@ class CategoryDataSchemaProposalPublic:
             {
                 "base_version": base_version,
                 "id": id,
+                "integration_id": integration_id,
                 "integration_name": integration_name,
                 "proposed_schema": proposed_schema,
                 "submitted_at": submitted_at,
@@ -71,6 +76,8 @@ class CategoryDataSchemaProposalPublic:
 
         id = UUID(d.pop("id"))
 
+        integration_id = UUID(d.pop("integration_id"))
+
         integration_name = d.pop("integration_name")
 
         proposed_schema = CategoryDataSchemaProposalPublicProposedSchema.from_dict(
@@ -82,6 +89,7 @@ class CategoryDataSchemaProposalPublic:
         category_data_schema_proposal_public = cls(
             base_version=base_version,
             id=id,
+            integration_id=integration_id,
             integration_name=integration_name,
             proposed_schema=proposed_schema,
             submitted_at=submitted_at,
