@@ -68,6 +68,9 @@ before activation, verify the new active schema with `schema()`, and then start
 the runner that writes the new payload. Existing observations retain their
 original schema versions.
 
+The proposal's `integration_id` is available on Ledger v0.28.0 and later.
+On Ledger v0.27.0 it is `None`.
+
 | Result | What to do |
 | --- | --- |
 | `category_schema_conflict` | Read `params["active_schema_version"]` and compare against the current schema before resubmitting. |

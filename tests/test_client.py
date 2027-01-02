@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from oblidog_client import (
+    CategoryDataSchemaProposalPublic,
     OblidogApiError,
     OblidogClient,
     OblidogValidationError,
@@ -439,24 +440,25 @@ def test_ensure_category_schema_preserves_malformed_success_response() -> None:
     assert isinstance(exc_info.value.__cause__, KeyError)
 
 
-def test_propose_category_schema_returns_proposal_or_none_on_withdrawal() -> None:
+@pytest.mark.parametrize(
+    "integration_id", [None, "77777777-7777-4777-8777-777777777777"]
+)
+def test_propose_category_schema_returns_proposal_or_none_on_withdrawal(
+    integration_id: str | None,
+) -> None:
     definition = {"type": "object", "required": ["meter_reading_kwh"]}
     proposal_id = "66666666-6666-4666-8666-666666666666"
-    responses = iter(
-        [
-            httpx.Response(
-                200,
-                json={
-                    "id": proposal_id,
-                    "base_version": 1,
-                    "proposed_schema": definition,
-                    "submitted_at": CATEGORY_RECORD["created_at"],
-                    "integration_name": "utility-import",
-                },
-            ),
-            httpx.Response(204),
-        ]
-    )
+    payload = {
+        "id": proposal_id,
+        "base_version": 1,
+        "proposed_schema": definition,
+        "submitted_at": CATEGORY_RECORD["created_at"],
+        "integration_name": "utility-import",
+        "future_field": "retained",
+    }
+    if integration_id is not None:
+        payload["integration_id"] = integration_id
+    responses = iter([httpx.Response(200, json=payload), httpx.Response(204)])
     definitions = iter([definition, {"type": "object"}])
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -477,7 +479,15 @@ def test_propose_category_schema_returns_proposal_or_none_on_withdrawal() -> Non
             {"type": "object"}, expected_active_version=1
         )
 
-    assert proposal is not None
+    assert isinstance(proposal, CategoryDataSchemaProposalPublic)
+    if integration_id is None:
+        assert proposal.integration_id is None
+        assert "integration_id" not in proposal.to_dict()
+    else:
+        assert str(proposal.integration_id) == integration_id
+        assert proposal.to_dict()["integration_id"] == integration_id
+    assert proposal["future_field"] == "retained"
+    assert proposal.to_dict()["future_field"] == "retained"
     assert str(proposal.id) == proposal_id
     assert proposal.base_version == 1
     assert proposal.proposed_schema.to_dict() == definition
