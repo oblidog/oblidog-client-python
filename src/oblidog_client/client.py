@@ -8,6 +8,7 @@ from typing import Any, Self
 
 import httpx
 
+from .category_data import CategoryDataSchemaProposalPublic
 from .exceptions import OblidogApiError, OblidogConflictError, OblidogValidationError
 from .generated import errors
 from .generated.api.integration import (
@@ -67,9 +68,6 @@ from .generated.api.integration import (
 from .generated.client import AuthenticatedClient
 from .generated.models.category_data_record_public import CategoryDataRecordPublic
 from .generated.models.category_data_records_public import CategoryDataRecordsPublic
-from .generated.models.category_data_schema_proposal_public import (
-    CategoryDataSchemaProposalPublic,
-)
 from .generated.models.category_data_schema_public import CategoryDataSchemaPublic
 from .generated.models.integration_category_data_record_create import (
     IntegrationCategoryDataRecordCreate,
